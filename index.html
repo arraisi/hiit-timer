@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HIIT timer</title>
+<meta name="claude:search" content="Interval timer for HIIT workouts with Start, Pause, Reset and Skip buttons. A full-width coloured panel shows the current exercise, a giant countdown and a progress bar, turning orange-red for work and blue for rest, with beeps and spoken cues. Below it, the full sequence by round and an editor to add, reorder and time exercises, set rounds and preparation time. Similar to a Tabata or interval workout timer app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f5f2,#121212);--card:light-dark(#fff,#1b1b1b);--ink:light-dark(#151515,#f1f1f1);--mute:light-dark(#5d5d5d,#a8a8a8);--line:light-dark(#e3e0da,#2e2e2e);--work:#e0452a;--rest:#2f6fd6;--prep:#2b2b2b;--done:#1a1a1a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Barlow Condensed",Impact,sans-serif;font-weight:800;line-height:1.05}
+button,input{font:inherit}
+button{min-height:44px;border-radius:10px;border:0;cursor:pointer}
+button:disabled{cursor:default}
+:focus-visible{outline:3px solid #ffb703;outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.stage{background:var(--prep);color:#fff;transition:background .35s}
+.stage[data-p=work]{background:var(--work)}
+.stage[data-p=rest],.stage[data-p=roundrest]{background:var(--rest)}
+.stage[data-p=done]{background:var(--done)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px 16px;padding:16px 0 4px;flex-wrap:wrap}
+.top h1{margin:0;font-size:32px}
+.meta{display:flex;gap:6px 18px;flex-wrap:wrap;font-weight:600;font-variant-numeric:tabular-nums}
+.meta span{opacity:.9}
+.show{display:grid;justify-items:center;text-align:center;padding:10px 0 30px}
+.phase{font-weight:600;font-size:18px;opacity:.92}
+.name{font-family:"Barlow Condensed",Impact,sans-serif;font-weight:800;font-size:clamp(40px,8vw,76px);line-height:1.05;margin-top:2px}
+.clock{font-family:"Barlow Condensed",Impact,sans-serif;font-weight:800;font-size:clamp(130px,32vw,280px);line-height:.92;font-variant-numeric:tabular-nums}
+.bar{width:100%;max-width:720px;height:12px;background:rgba(255,255,255,.25);border-radius:99px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;width:0;background:#fff}
+.next{margin-top:12px;font-weight:500;min-height:1.55em}
+.ctrl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;width:100%;max-width:720px;margin-top:22px}
+.ctrl button{min-height:58px;font-weight:600;font-size:17px;background:rgba(255,255,255,.18);color:#fff}
+.ctrl #start{background:#fff;color:#151515}
+.ctrl button:disabled{opacity:.4}
+.tip{font-size:13px;opacity:.8;margin-top:10px}
+</style>
+<section class="stage" id="stage" data-p="idle">
+  <div class="wrap">
+    <div class="top">
+      <h1>HIIT timer</h1>
+      <div class="meta"><span id="mRound">Ronde 1/4</span><span id="mLeft">Sisa 12:00</span><span id="mDone">Berjalan 0:00</span></div>
+    </div>
+    <div class="show">
+      <div class="phase" id="phase">Siap</div>
+      <div class="name" id="name">Jumping jack</div>
+      <div class="clock" id="clock">30</div>
+      <div class="bar"><i id="bar"></i></div>
+      <div class="next" id="next"></div>
+      <div class="ctrl">
+        <button id="start">Start</button>
+        <button id="pause" disabled>Pause</button>
+        <button id="reset" disabled>Reset</button>
+        <button id="skip" disabled>Skip</button>
+      </div>
+      <div class="tip">Spasi = start / pause</div>
+    </div>
+  </div>
+</section>
+
+<style>
+.lower{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.45fr);gap:24px;padding:28px 0 56px}
+@media(max-width:860px){.lower{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.panel h2{margin:0 0 10px;font-size:34px}
+#list{list-style:none;margin:0;padding:0;max-height:520px;overflow:auto;position:relative}
+.rh{font-weight:600;color:var(--mute);font-size:14px;padding:12px 6px 4px}
+.seg{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 10px;border-radius:8px}
+.seg b{width:10px;height:10px;border-radius:3px;background:var(--prep)}
+.seg[data-t=work] b{background:var(--work)}
+.seg[data-t=rest] b,.seg[data-t=roundrest] b{background:var(--rest)}
+.seg[data-t=rest] span,.seg[data-t=roundrest] span{color:var(--mute)}
+.seg em{font-style:normal;color:var(--mute);font-variant-numeric:tabular-nums;font-size:14px}
+.seg.past{opacity:.38}
+.seg.on{background:var(--line);font-weight:600}
+.seg.on span{color:var(--ink)}
+</style>
+<div class="wrap lower">
+  <section class="panel">
+    <h2>Urutan</h2>
+    <ul id="list"></ul>
+  </section>
+
+<style>
+.sum{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.sum h2{margin:0}
+.sum div{text-align:end;color:var(--mute);font-size:14px}
+.sum strong{display:block;font-family:"Barlow Condensed",Impact,sans-serif;font-size:44px;line-height:1;color:var(--ink)}
+#note{color:var(--work);font-weight:600;font-size:14px;margin:0 0 10px}
+#note:empty{display:none}
+.glob{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+label span{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}
+.fld{width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-size:16px}
+.chk{display:flex;flex-wrap:wrap;gap:0 20px;margin:6px 0 8px}
+.chk label{display:flex;align-items:center;gap:8px;min-height:44px}
+.chk input{width:20px;height:20px;margin:0;accent-color:var(--work)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 6.5em 6.5em auto;gap:10px;align-items:end;padding:12px 0;border-top:1px solid var(--line)}
+.act{display:flex;gap:6px}
+.act button{width:44px;background:var(--bg);color:var(--ink);border:1px solid var(--line);font-size:18px}
+.act button:disabled{opacity:.3}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.btns button{padding:0 18px;font-weight:600}
+#add{background:var(--work);color:#fff}
+#def{background:transparent;color:var(--ink);border:1px solid var(--line)}
+@media(max-width:560px){.row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.row .nm,.act{grid-column:1/-1}.act{justify-content:flex-end}.glob{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+</style>
+  <section class="panel">
+    <div class="sum">
+      <h2>Atur latihan</h2>
+      <div>Total durasi<strong id="total">12:10</strong></div>
+    </div>
+    <p id="note"></p>
+    <div class="glob" id="glob">
+      <label><span>Jumlah ronde</span><input class="fld" id="rounds" type="number" inputmode="numeric" min="1" max="50"></label>
+      <label><span>Persiapan (dtk)</span><input class="fld" id="prep" type="number" inputmode="numeric" min="0" max="120"></label>
+      <label><span>Istirahat antar ronde (dtk)</span><input class="fld" id="rr" type="number" inputmode="numeric" min="0" max="900"></label>
+    </div>
+    <div class="chk" id="chk">
+      <label><input id="skipLast" type="checkbox">Lewati istirahat terakhir</label>
+      <label><input id="beep" type="checkbox">Bunyi beep</label>
+      <label><input id="voice" type="checkbox">Sebut nama latihan</label>
+    </div>
+    <div id="rows"></div>
+    <div class="btns">
+      <button id="add">+ Tambah latihan</button>
+      <button id="def">Kembalikan default</button>
+    </div>
+  </section>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const DEF={prep:10,rounds:4,rr:0,skipLast:false,beep:true,voice:true,ex:[{n:'Jumping jack',w:30,s:15},{n:'Squat',w:30,s:15},{n:'Mountain climber',w:30,s:15},{n:'High knees',w:30,s:15}]};
+const KEY='hiit.cfg.v1';
+const PH={prep:'Bersiap',work:'Latihan',rest:'Istirahat',roundrest:'Istirahat antar ronde'};
+const H=window.claude?.hot;
+const clone=o=>JSON.parse(JSON.stringify(o));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=s=>{s=Math.max(0,Math.ceil(s-1e-6));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const int=(v,a,b)=>{v=parseInt(v,10);if(isNaN(v))v=a;return Math.min(b,Math.max(a,v))};
+let cfg,segs=[],dirty=false,ac=null,lock=null;
+const st={i:0,el:0,last:0,status:'idle',cued:0};
+
+function load(){try{const c=JSON.parse(localStorage.getItem(KEY));if(c&&Array.isArray(c.ex))return {...clone(DEF),...c}}catch(e){}return null}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(cfg))}catch(e){}}
+
+function plan(c){
+  const out=[],ex=c.ex.filter(e=>e.w>0);
+  if(!ex.length)return out;
+  if(c.prep>0)out.push({t:'prep',n:'Bersiap',d:c.prep,r:1});
+  for(let r=1;r<=c.rounds;r++){
+    ex.forEach((e,k)=>{
+      out.push({t:'work',n:e.n.trim()||'Latihan',d:e.w,r});
+      const lastAll=r===c.rounds&&k===ex.length-1;
+      if(e.s>0&&!(lastAll&&c.skipLast))out.push({t:'rest',n:'Istirahat',d:e.s,r});
+    });
+    if(r<c.rounds&&c.rr>0)out.push({t:'roundrest',n:'Istirahat antar ronde',d:c.rr,r});
+  }
+  return out;
+}
+const sum=a=>a.reduce((t,g)=>t+g.d,0);
+
+function renderList(){
+  let h='',r=0;
+  segs.forEach((g,k)=>{
+    if(g.t!=='prep'&&g.r!==r){r=g.r;h+=`<li class="rh">Ronde ${r}</li>`}
+    h+=`<li class="seg" data-t="${g.t}" id="g${k}"><b></b><span>${esc(g.n)}</span><em>${g.d} dtk</em></li>`;
+  });
+  $('list').innerHTML=h||'<li class="rh">Belum ada latihan.</li>';
+  mark();
+}
+function mark(){
+  const act=st.status==='run'||st.status==='pause';
+  segs.forEach((g,k)=>{const e=$('g'+k);if(!e)return;e.classList.toggle('past',st.status==='done'||k<st.i);e.classList.toggle('on',act&&k===st.i)});
+  const on=$('g'+st.i),L=$('list');
+  if(on&&act)L.scrollTop=Math.max(0,on.offsetTop-80);
+  if(st.status==='idle')L.scrollTop=0;
+}
+
+function render(){
+  const s=st.status,g=segs[st.i],n=segs.length;
+  const works=segs.filter(x=>x.t==='work');
+  $('stage').dataset.p=s==='done'?'done':s==='idle'?'idle':g.t;
+  const rounds=cfg.rounds,cr=g?g.r:rounds;
+  $('mRound').textContent=`Ronde ${s==='done'?rounds:cr}/${rounds}`;
+  const left=s==='done'?0:sum(segs.slice(st.i))-st.el;
+  $('mLeft').textContent='Sisa '+fmt(left);
+  $('mDone').textContent='Berjalan '+fmt(sum(segs)-left);
+  let phase,name,clock,pct=0,next='';
+  if(!n){phase='Siap';name='Tambah latihan';clock='0';next='Tambahkan minimal satu latihan di bawah.'}
+  else if(s==='done'){phase='Selesai';name='Kerja bagus!';clock='0';pct=100;next='Tekan Reset untuk mulai lagi.'}
+  else{
+    const rem=g.d-st.el;
+    clock=rem>=60?fmt(rem):String(Math.max(0,Math.ceil(rem-1e-6)));
+    pct=Math.min(100,st.el/g.d*100);
+    if(s==='idle'){phase='Siap';name=works[0].n;next='Tekan Start untuk mulai'}
+    else{
+      phase=PH[g.t]+(g.t==='work'?' · '+(works.indexOf(g)%(works.length/rounds)+1)+'/'+(works.length/rounds):'')+(s==='pause'?' · dijeda':'');
+      name=g.t==='work'?g.n:g.t==='prep'?'Bersiap':'Istirahat';
+      const nx=segs[st.i+1];
+      next=nx?`Berikutnya: ${nx.n} · ${nx.d} dtk`:'Interval terakhir';
+    }
+  }
+  $('phase').textContent=phase;$('name').textContent=name;$('clock').textContent=clock;
+  $('bar').style.width=pct+'%';$('next').textContent=next;
+  $('start').disabled=s==='run'||!n;
+  $('start').textContent=s==='pause'?'Lanjut':'Start';
+  $('pause').disabled=s!=='run';
+  $('reset').disabled=s==='idle';
+  $('skip').disabled=!(s==='run'||s==='pause');
+}
+
+function audio(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume&&ac.resume()}catch(e){ac=null}}
+function beep(f,d=.15,v=.3){
+  if(!cfg.beep||!ac)return;
+  try{const o=ac.createOscillator(),gn=ac.createGain(),t=ac.currentTime;o.type='square';o.frequency.value=f;gn.gain.setValueAtTime(v*.5,t);gn.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(gn).connect(ac.destination);o.start(t);o.stop(t+d+.02)}catch(e){}
+}
+function say(t){if(!cfg.voice)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='id-ID';u.rate=1.05;speechSynthesis.speak(u)}catch(e){}}
+async function getLock(){try{lock=await navigator.wakeLock?.request('screen')}catch(e){lock=null}}
+function dropLock(){try{lock&&lock.release()}catch(e){}lock=null}
+
+function enter(){
+  st.cued=0;const g=segs[st.i];
+  if(g.t==='work'){beep(990,.45);say(g.n)}
+  else{beep(520,.45);const nx=segs.slice(st.i+1).find(x=>x.t==='work');say((g.t==='prep'?'Bersiap':'Istirahat')+(nx?'. Berikutnya, '+nx.n:''))}
+  mark();
+}
+function finish(){
+  st.status='done';st.i=segs.length-1;st.el=segs[st.i].d;
+  [0,250,500].forEach(ms=>setTimeout(()=>beep(1180,.2),ms));
+  say('Selesai. Kerja bagus!');dropLock();mark();
+}
+function tick(){
+  if(st.status!=='run')return;
+  const now=performance.now();st.el+=(now-st.last)/1000;st.last=now;
+  while(st.status==='run'&&st.el>=segs[st.i].d){
+    st.el-=segs[st.i].d;st.i++;
+    if(st.i>=segs.length){finish();break}
+    enter();
+  }
+  if(st.status==='run'){const rem=Math.ceil(segs[st.i].d-st.el);if(rem<=3&&rem>0&&rem!==st.cued){st.cued=rem;beep(660,.12)}}
+  render();
+}
+function start(){
+  if(!segs.length)return;
+  if(st.status==='done')reset();
+  audio();
+  const was=st.status;
+  st.status='run';st.last=performance.now();
+  if(was==='idle')enter();
+  getLock();render();
+}
+function pause(){if(st.status!=='run')return;tick();st.status='pause';dropLock();try{speechSynthesis.cancel()}catch(e){}mark();render()}
+function reset(){
+  st.status='idle';st.i=0;st.el=0;st.cued=0;dropLock();try{speechSynthesis.cancel()}catch(e){}
+  if(dirty){segs=plan(cfg);dirty=false;$('note').textContent='';renderList()}else mark();
+  render();
+}
+function skip(){
+  if(!(st.status==='run'||st.status==='pause'))return;
+  st.el=0;st.i++;st.last=performance.now();
+  if(st.i>=segs.length){finish()}else if(st.status==='run')enter();else{st.cued=0;mark()}
+  render();
+}
+
+function changed(){
+  save();
+  const p=plan(cfg);
+  $('total').textContent=fmt(sum(p));
+  if(st.status==='idle'){segs=p;dirty=false;$('note').textContent='';renderList();render()}
+  else{dirty=true;$('note').textContent='Perubahan diterapkan setelah Reset.'}
+}
+function renderCfg(){
+  $('rounds').value=cfg.rounds;$('prep').value=cfg.prep;$('rr').value=cfg.rr;
+  $('skipLast').checked=cfg.skipLast;$('beep').checked=cfg.beep;$('voice').checked=cfg.voice;
+  const n=cfg.ex.length;
+  $('rows').innerHTML=cfg.ex.map((e,k)=>`<div class="row" data-k="${k}">
+<label class="nm"><span>Latihan ${k+1}</span><input class="fld" id="n${k}" data-f="n" value="${esc(e.n)}" maxlength="40"></label>
+<label><span>Kerja (dtk)</span><input class="fld" id="w${k}" data-f="w" type="number" inputmode="numeric" min="0" max="3600" value="${e.w}"></label>
+<label><span>Istirahat (dtk)</span><input class="fld" id="s${k}" data-f="s" type="number" inputmode="numeric" min="0" max="3600" value="${e.s}"></label>
+<div class="act"><button data-a="up" aria-label="Naikkan ${esc(e.n)}" ${k?'':'disabled'}>↑</button><button data-a="dn" aria-label="Turunkan ${esc(e.n)}" ${k<n-1?'':'disabled'}>↓</button><button data-a="del" aria-label="Hapus ${esc(e.n)}">✕</button></div>
+</div>`).join('');
+  changed();
+}
+
+$('rows').addEventListener('input',e=>{
+  const i=e.target,f=i.dataset.f;if(!f)return;
+  const k=+i.closest('.row').dataset.k;
+  cfg.ex[k][f]=f==='n'?i.value:int(i.value,0,3600);changed();
+});
+$('rows').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const k=+b.closest('.row').dataset.k,a=b.dataset.a,x=cfg.ex;
+  const swap=(p,q)=>{const t=x[p];x[p]=x[q];x[q]=t};
+  if(a==='up')swap(k,k-1);
+  if(a==='dn')swap(k,k+1);
+  if(a==='del')x.splice(k,1);
+  renderCfg();
+});
+$('glob').addEventListener('input',()=>{cfg.rounds=int($('rounds').value,1,50);cfg.prep=int($('prep').value,0,120);cfg.rr=int($('rr').value,0,900);changed()});
+$('chk').addEventListener('change',()=>{cfg.skipLast=$('skipLast').checked;cfg.beep=$('beep').checked;cfg.voice=$('voice').checked;changed()});
+$('add').addEventListener('click',()=>{cfg.ex.push({n:'Latihan baru',w:30,s:15});renderCfg();const i=$('n'+(cfg.ex.length-1));i.focus();i.select()});
+$('def').addEventListener('click',()=>{cfg=clone(DEF);renderCfg()});
+$('start').addEventListener('click',start);
+$('pause').addEventListener('click',pause);
+$('reset').addEventListener('click',reset);
+$('skip').addEventListener('click',skip);
+document.addEventListener('keydown',e=>{
+  if(e.code!=='Space'||e.target.closest('input,button,textarea'))return;
+  e.preventDefault();st.status==='run'?pause():start();
+});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&st.status==='run')getLock()});
+
+function boot(d){
+  cfg=(d&&d.cfg&&Array.isArray(d.cfg.ex))?{...clone(DEF),...d.cfg}:(load()||clone(DEF));
+  H?.snapshot?.(()=>({cfg}));
+  renderCfg();
+  setInterval(tick,100);
+}
+H?.ready?H.ready(boot):boot(H?.data??{});
+}
+</script>
+</body>
+</html>
